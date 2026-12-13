@@ -39,6 +39,8 @@ The letters and words match the phone app *Arduino Bluetooth Controller* (Girist
 
 **HC-05 (all projects):** RX to TX(1), TX to RX(0), GND, VCC to 5V. Unplug RX/TX while uploading. While the HC-05 is plugged in, drive over Bluetooth, not USB.
 
+**Bluetooth list:** Windows makes extra COM ports for every Bluetooth serial device, and most of them lead nowhere. The app lists only the port that reaches a paired device, labelled with its name and the end of its address, e.g. `HC-05 (B0EC) · COM9`, so two modules with the same name can be told apart.
+
 ## Run
 
 ```
@@ -56,7 +58,7 @@ python tests/test_app.py
 
 ![CI pipeline](docs/bolt-pipeline.gif)
 
-111 checks drive every page against a fake serial port. GitHub Actions runs them on every push, compiles the five sketches with warnings treated as errors, and builds `BoltControl.exe`. Pushing a `v*` tag publishes it as a release.
+116 checks drive every page against a fake serial port. GitHub Actions runs them on every push, compiles the five sketches with warnings treated as errors, and builds `BoltControl.exe`. Pushing a `v*` tag publishes it as a release.
 
 ## Build the .exe
 

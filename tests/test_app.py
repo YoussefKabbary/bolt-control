@@ -238,5 +238,21 @@ check("disconnected", app.connected, False)
 
 app.scan_on = False
 root.destroy()
+# --- Bluetooth list: only ports that lead to a paired device, named ---
+class P:
+    def __init__(self, device, hwid, description="Standard Serial over Bluetooth link"):
+        self.device, self.hwid, self.description = device, hwid, description
+UUID = "BTHENUM\\{00001101-0000-1000-8000-00805F9B34FB}_LOCALMFG&"
+bolt_app._BT_NAMES.update({"00240900B0EC": "HC-05", "EF5BCA27BC6F": ""})
+ports = [P("COM4", UUID + "0000\\7&FA9B9E7&1&000000000000_00000004"),       # spare incoming port
+         P("COM9", UUID + "0002\\7&FA9B9E7&1&00240900B0EC_C00000000"),      # paired HC-05
+         P("COM3", UUID + "0002\\7&FA9B9E7&1&EF5BCA27BC6F_C00000000"),      # paired, no name stored
+         P("COM7", "USB VID:PID=1A86:7523", "USB-SERIAL CH340")]              # USB, not Bluetooth
+check("bt address of a spare port", bolt_app.bt_address(ports[0].hwid), None)
+check("bt address of a paired port", bolt_app.bt_address(ports[1].hwid), "00240900B0EC")
+check("bt list hides spare and USB ports", [d for d, _ in bolt_app.bluetooth_ports(ports)], ["COM9", "COM3"])
+check("bt label names the device", bolt_app.bluetooth_ports(ports)[0][1], "HC-05 (B0EC)  ·  COM9")
+check("bt label without a stored name", bolt_app.bluetooth_ports(ports)[1][1], "Bluetooth device (BC6F)  ·  COM3")
+
 print(f"\n{count[0]} checks, " + ("ALL PASS" if not fails else f"{len(fails)} FAILED: {fails}"))
 sys.exit(1 if fails else 0)

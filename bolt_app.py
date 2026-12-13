@@ -39,6 +39,65 @@ BAUD = 9600
 TICK_MS = 100          # pages with a heartbeat (the car) resend this often
 FRAME_MS = 50          # animation speed (~20 fps)
 
+_BT_NAMES = {}
+
+
+def bt_address(hwid):
+    """Remote device address of a Windows Bluetooth COM port, or None.
+
+    Windows makes a pair of COM ports for every paired serial device, plus
+    spare "incoming" ports. Only the outgoing port of a paired device carries
+    the device's address in its hardware id (…&00240900B0EC_C00000000); the
+    others carry 000000000000 and cannot reach anything.
+    """
+    hwid = str(hwid or "").upper()
+    if "BTHENUM" not in hwid:
+        return None
+    mac = hwid.replace("\\", "&").split("&")[-1].split("_")[0]
+    if len(mac) == 12 and all(c in "0123456789ABCDEF" for c in mac) and mac != "000000000000":
+        return mac
+    return None
+
+
+def bt_device_name(mac):
+    """The paired device's name from the Windows registry ("HC-05"), or ""."""
+    if mac in _BT_NAMES:
+        return _BT_NAMES[mac]
+    name = ""
+    try:
+        import winreg
+        key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                             "SYSTEM\\CurrentControlSet\\Services\\BTHPORT\\Parameters\\Devices\\" + mac.lower())
+        raw, _ = winreg.QueryValueEx(key, "Name")
+        name = bytes(raw).split(b"\0")[0].decode("utf-8", "replace").strip()
+    except Exception:
+        pass
+    _BT_NAMES[mac] = name
+    return name
+
+
+def bluetooth_ports(ports):
+    """[(device, label)] for the Bluetooth ports that lead to a paired device.
+
+    Ports Windows created without a device behind them are left out, and each
+    remaining port is labelled with the device name and the end of its
+    address, so two HC-05 modules can be told apart: "HC-05 (B0EC) · COM9".
+    """
+    found = []
+    for p in ports:
+        hwid = str(getattr(p, "hwid", ""))
+        if "BTHENUM" in hwid.upper():
+            mac = bt_address(hwid)
+            if not mac:
+                continue
+            name = bt_device_name(mac) or "Bluetooth device"
+            found.append((p.device, f"{name} ({mac[-4:]})  ·  {p.device}"))
+        else:
+            blob = (str(p.description) + " " + hwid).lower()
+            if any(k in blob for k in ("bluetooth", "hc-", "rfcomm")):
+                found.append((p.device, p.device))
+    return found
+
 PAGES = [CarPage, OttoPage, VoicePage, LedPage, RgbPage, TerminalPage]
 
 
@@ -248,7 +307,7 @@ class BoltApp:
         button(top, "\u21BB  Rescan", command=self.rescan_bt, fg=MUTED,
                font=(FONT, 9), padx=12, pady=2).pack(side=tk.RIGHT)
         self.bt_frame = tk.Frame(bt, bg=CARD); self.bt_frame.pack(fill=tk.X, pady=(8, 0))
-        tk.Label(bt, text="HC-05 makes 2 COM ports; if one fails, try the other.",
+        tk.Label(bt, text="Only paired devices are listed; pair new ones in Windows Bluetooth settings.",
                  fg=DIM, bg=CARD, font=(FONT, 8)).pack(anchor="w", pady=(8, 0))
 
         logc = card(right, "LOG")
@@ -293,11 +352,7 @@ class BoltApp:
             time.sleep(2)
 
     def update_bt(self, ports):
-        bt = []
-        for p in ports:
-            blob = (str(p.description) + " " + str(p.hwid)).lower()
-            if any(k in blob for k in ("bluetooth", "hc-", "bth", "rfcomm")):
-                bt.append(p.device)
+        bt = bluetooth_ports(ports)
         self.scan_lbl.config(text=f"{len(bt)} found" if bt else "Scanning...")
         for w in self.bt_frame.winfo_children():
             w.destroy()
@@ -305,9 +360,9 @@ class BoltApp:
             tk.Label(self.bt_frame, text="No devices found", fg=DIM, bg=CARD,
                      font=(FONT, 9)).pack(anchor="w", pady=6)
             return
-        for dev in bt:
+        for dev, label in bt:
             conn = self.connected and self.ser and getattr(self.ser, "port", None) == dev
-            txt = (f"\u2713  Connected  \u00B7  {dev}" if conn else dev)
+            txt = (f"\u2713  Connected  \u00B7  {label}" if conn else label)
             button(self.bt_frame, txt, command=lambda d=dev: self.connect_bt(d),
                    bg=(ACCENT if conn else INPUT), fg=(BG if conn else TEXT),
                    activebackground=(ACCENT if conn else HOVER), pady=7).pack(fill=tk.X, pady=3)
